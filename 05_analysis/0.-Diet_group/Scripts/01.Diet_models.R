@@ -1,12 +1,4 @@
----
-title: "01.Diet_models"
-author: "Diego Coleto"
-date: "2026-10-15"
-output: html_document
----
-
-
-```{r setup, include=FALSE}
+## ----setup, include=FALSE-----------------------------------------------------
 knitr::opts_chunk$set(echo = TRUE)
 
 rm(list = ls())
@@ -20,42 +12,31 @@ library(broom)
 library(vegan)
 
 dir.create(here("0.-Diet_group", "Results", "Plots"), recursive = TRUE, showWarnings = FALSE)
-```
 
 
-# Set plot themes
-
-```{r theme plot}
+## ----theme plot---------------------------------------------------------------
 diet_colors <- c(
   "Omnivore"   = "#2864A5",
   "Vegetarian" = "#9C3F90",
   "Vegan"      = "#B36B32")
-```
 
 
-# Load data
-
-```{r load data}
+## ----load data----------------------------------------------------------------
 metadata <- read_tsv(here("Data", "Processed", "metadata.tsv"), show_col_types = FALSE) %>%
   mutate(log10_depth = log10(reads))
 arg_metrics <- read_tsv(here("Data", "Processed", "arg_metrics.tsv"), show_col_types = FALSE)
-```
 
-# Alpha diversity models
 
-```{r alpha df}
+## ----alpha df-----------------------------------------------------------------
 alpha_df <- metadata %>%
   inner_join(arg_metrics, by = "sample_id") %>%
   mutate(diet_group = factor(diet_group, levels = c("Omnivore",
                                                     "Vegetarian",
                                                     "Vegan")),
          sex = factor(sex, levels = c("Female", "Male")))
-```
 
-Covariates used in every part of the project: sex + age + BMI + log10 sequencing depth
-(GPH_97 has no BMI and is dropped from the models).
 
-```{r set models and covariates}
+## ----set models and covariates------------------------------------------------
 
 model_load <- lm(log_ARG_load ~ diet_group + sex + age + bmi + log10_depth, data = alpha_df)
 
@@ -64,10 +45,9 @@ model_simpson <- lm(simpson ~ diet_group + sex + age + bmi + log10_depth, data =
 model_richness <- glm(richness ~ diet_group + sex + age + bmi + log10_depth,
                       family = poisson(link ="log"),
                       data = alpha_df)
-```
 
 
-```{r check dispersion}
+## ----check dispersion---------------------------------------------------------
 dispersion_richness <- sum(residuals(model_richness,
                                      type = "pearson")^2) / df.residual(model_richness)
 cat("Dispersion for richness data is :",dispersion_richness)
@@ -76,10 +56,9 @@ if (dispersion_richness > 1.5) {
 } else {
   cat("\nDispersion close to 1: Poisson is adequate")
 }
-```
-# Marginal means estimation and comparison
 
-```{r estimated marginal means}
+
+## ----estimated marginal means-------------------------------------------------
 
 estimate_load <- emmeans(model_load, ~ diet_group) %>%
   confint(level = 0.95) %>%
@@ -107,21 +86,18 @@ estimate_richness <- emmeans(model_richness, ~ diet_group,
             estimate = rate,
             conf_low = asymp.LCL,
             conf_high = asymp.UCL)
-```
 
-```{r estimation results}
+
+## ----estimation results-------------------------------------------------------
 cat("\nMean estimation for load:\n")
 print(estimate_load)
 cat("\nMean estimation for simpson:\n")
 print(estimate_simpson)
 cat("\nMean estimation for richness:\n")
 print(estimate_richness)
-```
 
-Contrasts carry Tukey-adjusted p-values and 95 % confidence intervals (`summary(infer = TRUE)`), on the link
-scale for load and Simpson and as ratios for richness.
 
-```{r mean comparison}
+## ----mean comparison----------------------------------------------------------
 
 comparison_load <- emmeans(model_load,
                            pairwise ~ diet_group,
@@ -176,9 +152,9 @@ comparison_richness <- emmeans(model_richness,
                               p.adj < 0.05 ~ "*",
                               TRUE ~ "ns"),
          y.position = max(estimate_richness$conf_high) + 0.052 * row_number())
-```
 
-```{r}
+
+## -----------------------------------------------------------------------------
 cat("\nMean comparison for load:\n")
 print(comparison_load %>% select(-y.position)) 
 cat("\nMean comparison for simpson:\n")
@@ -187,16 +163,9 @@ cat("\nMean comparison for richness:\n")
 print(comparison_richness %>% select(-y.position))
 cat("\n p-values adjusted by tukey\n")
 
-```
 
-# Depth: rarefied richness and the accumulation curve
 
-ARG richness is the only outcome that depends on sequencing depth (Spearman 0.32 against reads). Depth spans
-13.5 to 99 M read pairs and its median differs between diet groups (Kruskal below), so the diet contrast is
-repeated on `richness_rarefied` (hit table thinned to the shallowest sample, `Data/Scripts/03`), which carries
-no depth term. The accumulation curve shows how far from saturation the libraries are.
-
-```{r depth}
+## ----depth--------------------------------------------------------------------
 cat("Sequencing depth by diet group (Kruskal p =",
     signif(kruskal.test(reads ~ diet_group, alpha_df)$p.value, 3), "):\n")
 alpha_df %>%
@@ -223,9 +192,9 @@ bind_rows(comparison_richness %>%
             transmute(outcome = "ARG richness (observed)", group1, group2, estimate = ratio, SE,
                       conf_low, conf_high, p.adj),
           comparison_richness_rarefied)
-```
 
-```{r accumulation curve, fig.width = 6, fig.height = 4.5}
+
+## ----accumulation curve, fig.width = 6, fig.height = 4.5----------------------
 cpm_gene <- read_tsv(here("Data", "Processed", "cpm_gene_GPH.tsv"), show_col_types = FALSE)
 hits_matrix <- cpm_gene %>%
   pivot_longer(-gene_family, names_to = "sample_id", values_to = "cpm") %>%
@@ -261,18 +230,9 @@ plot_accumulation <- accumulation %>%
   theme(plot.title = element_text(face = "bold"), legend.position = "bottom")
 
 plot_accumulation
-```
 
 
-# WHO critically important antimicrobials
-
-The ARG metrics above count every ResFinder gene equally. This asks the same question for the gene families
-that confer resistance to antimicrobials the WHO 2024 list places in its top tiers: CIA, HPCIA or authorized for
-human use only ("WHO-critical"). HIA and IA are medically important too but are not counted here. "Highest
-priority" in the column names means HPCIA or human use only; it is not a WHO category of its own.
-Classification from `Data/Scripts/06`, with the same covariates as the main models.
-
-```{r who critical}
+## ----who critical-------------------------------------------------------------
 who <- read_tsv(here("Data", "Processed", "arg_who_classification.tsv"), show_col_types = FALSE) %>%
   distinct(gene_family, who_critical = family_who_critical, who_highest_priority = family_who_highest_priority)
 
@@ -324,15 +284,9 @@ who_fits <- fit_subset_models(who_outcomes, who_df)
 who_critical_by_diet <- map_dfr(who_fits, "contrasts") %>% as_tibble()
 
 who_critical_by_diet %>% mutate(across(where(is.numeric), ~ signif(.x, 3))) %>% print(n = Inf)
-```
 
-# MASTER CIA gene list (complementary classification)
 
-The same models on the gene families of the CIA gene list used for the food-production resistome (MASTER,
-Quijada et al. 2025; mapping in `Data/Scripts/06`). The list omits aminoglycoside, fosfomycin and rifampicin genes,
-so it is a narrower set than WHO-critical, and it defines no highest-priority subset.
-
-```{r master cia}
+## ----master cia---------------------------------------------------------------
 master <- read_tsv(here("Data", "Processed", "arg_family_master_cia.tsv"), show_col_types = FALSE) %>%
   select(gene_family, master_cia = family_master_cia)
 
@@ -356,15 +310,9 @@ master_outcomes <- tribble(
 master_fits <- fit_subset_models(master_outcomes, master_df)
 master_cia_by_diet <- map_dfr(master_fits, "contrasts") %>% as_tibble()
 master_cia_by_diet %>% mutate(across(where(is.numeric), ~ signif(.x, 3))) %>% print(n = Inf)
-```
 
-# Model diagnostics and descriptive summaries
 
-Dispersion of every Poisson model (Pearson χ² / residual df) and the residual standard deviation of the Gaussian
-ones, stored so that the choice of family can be checked against its model. Poisson is kept only below 1.5, the
-rule of the dispersion check above; the message below flags any model above it.
-
-```{r diagnostics}
+## ----diagnostics--------------------------------------------------------------
 pearson_dispersion <- function(fit) sum(residuals(fit, type = "pearson")^2) / df.residual(fit)
 
 model_diagnostics <- bind_rows(
@@ -413,10 +361,9 @@ resistome_summary <- tibble(
   families_detected_who_critical = sum(who$who_critical[who$gene_family %in% cpm_gene$gene_family]),
   families_detected_master_cia = sum(master$master_cia[master$gene_family %in% cpm_gene$gene_family]))
 resistome_summary
-```
 
 
-```{r save tables}
+## ----save tables--------------------------------------------------------------
 dir.create(here("0.-Diet_group", "Results", "Tables"), recursive = TRUE, showWarnings = FALSE)
 write_tsv(comparison_richness_rarefied, here("0.-Diet_group", "Results", "Tables", "diet_richness_rarefied.tsv"))
 write_tsv(accumulation, here("0.-Diet_group", "Results", "Tables", "arg_accumulation_curve.tsv"))
@@ -444,11 +391,9 @@ bind_rows(comparison_load %>% mutate(outcome = "log ARG load"),
           comparison_simpson %>% mutate(outcome = "ARG Simpson")) %>%
   select(outcome, group1, group2, estimate, SE, conf_low, conf_high, p.adj, p.signif) %>%
   write_tsv(here("0.-Diet_group", "Results", "Tables", "diet_comparisons.tsv"))
-```
 
-# Plot means
 
-```{r p-value position funtion}
+## ----p-value position funtion-------------------------------------------------
 set_relative_pvalue_positions <- function(comparison_df,
                                           estimate_df,
                                           lower_padding = 0.50,
@@ -478,10 +423,9 @@ set_relative_pvalue_positions <- function(comparison_df,
 
   list(comparison = comparison_df,
     limits = c(y_lower, y_upper))}
-```
 
 
-```{r p-value positions}
+## ----p-value positions--------------------------------------------------------
 load_positions <- set_relative_pvalue_positions(
   comparison_df = comparison_load,
   estimate_df = estimate_load
@@ -500,10 +444,9 @@ richness_positions <- set_relative_pvalue_positions(
 comparison_load <- load_positions$comparison
 comparison_simpson <- simpson_positions$comparison
 comparison_richness <- richness_positions$comparison
-```
 
 
-```{r plot load, echo=FALSE, warning=FALSE}
+## ----plot load, echo=FALSE, warning=FALSE-------------------------------------
 plot_object_load <- ggplot(estimate_load, aes(x = diet_group,
                                               y = estimate,
                                               colour = diet_group)) +
@@ -544,10 +487,9 @@ plot_object_load <- ggplot(estimate_load, aes(x = diet_group,
       b = 5,
       l = 5))
 plot_object_load
-```
 
 
-```{r plot simpson, echo=FALSE, warning=FALSE}
+## ----plot simpson, echo=FALSE, warning=FALSE----------------------------------
 plot_object_simpson <- ggplot(estimate_simpson, aes(x = diet_group,
                                                     y = estimate,
                                                     colour = diet_group)) +
@@ -587,9 +529,9 @@ plot_object_simpson <- ggplot(estimate_simpson, aes(x = diet_group,
       b = 5,
       l = 5))
 plot_object_simpson
-```
 
-```{r plot richness, echo=FALSE, warning=FALSE}
+
+## ----plot richness, echo=FALSE, warning=FALSE---------------------------------
 plot_object_richness <- ggplot(estimate_richness,aes(x = diet_group,
                                                      y = estimate,
                                                      colour = diet_group)) +
@@ -624,9 +566,9 @@ plot_object_richness <- ggplot(estimate_richness,aes(x = diet_group,
     axis.line = element_line(linewidth = 0.5),
     axis.ticks = element_line(linewidth = 0.5))
 plot_object_richness
-```
 
-```{r final plot, echo=FALSE, warning=FALSE}
+
+## ----final plot, echo=FALSE, warning=FALSE------------------------------------
 plot_alpha <- (
   plot_object_load |
   plot_object_richness |
@@ -636,9 +578,8 @@ plot_alpha <- (
     widths = c(1, 1, 1)
   )
 plot_alpha
-```
 
-```{r save plot}
+
+## ----save plot----------------------------------------------------------------
 ggsave(here("0.-Diet_group", "Results", "Plots", "model_estimation_means.png"), plot_alpha, height = 5, width = 10,
        dpi = 600, bg = "white")
-```
