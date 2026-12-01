@@ -1,12 +1,4 @@
----
-title: "03.AMR_description"
-author: "Diego Coleto"
-date: "2026-07-15"
-output: html_document
----
-
-
-```{r setup, include=FALSE}
+## ----setup, include=FALSE-----------------------------------------------------
 knitr::opts_chunk$set(echo = TRUE)
 
 rm(list = ls())
@@ -23,12 +15,9 @@ plot_dir <- here("0.-Diet_group", "Results", "Plots")
 maaslin_dir <- here("0.-Diet_group", "Results", "Maaslin2")
 dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(maaslin_dir, recursive = TRUE, showWarnings = FALSE)
-```
 
 
-# Set plot themes
-
-```{r theme}
+## ----theme--------------------------------------------------------------------
 diet_colors <- c(
   "Omnivore"   = "#2864A5",
   "Vegetarian" = "#9C3F90",
@@ -67,21 +56,17 @@ theme_set(
       legend.title = element_blank(),
       strip.text = element_text(face = "bold", size = 9)))
 
-```
 
 
-# Data
-
-```{r load data}
+## ----load data----------------------------------------------------------------
 metadata <- read_tsv(here("Data", "Processed", "metadata.tsv"), show_col_types = FALSE) %>%
   mutate(log10_depth = log10(reads))
 cpm <- read_tsv(here("Data", "Processed", "cpm_gene_GPH.tsv"), show_col_types = FALSE) %>% rename(gene = gene_family)
 phenotypes <- read_tsv(here("Data", "Processed", "phenotypes_cluster.tsv"), show_col_types = FALSE) %>%
   mutate(antibiotic_class = gsub("Tetracyclines", "Tetracycline", antibiotic_class))
-```
 
 
-```{r description}
+## ----description--------------------------------------------------------------
 n_gene <- unique(nrow(cpm))
 n_db_genes <- length(unique(phenotypes$gene_family))
 n_db_cluster <- max(phenotypes$cluster) + 1
@@ -92,10 +77,9 @@ cat("Total of", n_gene, "different genes in", ncol(cpm) - 1, "samples.\n")
 cat("\tMean:", round(mean_genes)," different genes in each sample \n")
 cat("Represent", n_gene / n_db_cluster_genes * 100, "% of the total genes in clustered db.\n")
 
-```
-# Antibiotic class analysis
 
-```{r antibiotic class}
+
+## ----antibiotic class---------------------------------------------------------
 gene_classes <- phenotypes %>%
   select(gene_family, antibiotic_class) %>%
   separate_longer_delim(antibiotic_class, delim = ",") %>%
@@ -114,10 +98,9 @@ cpm_class <- cpm %>%
             .groups = "drop") %>%
   left_join(metadata %>% select(sample_id, diet_group),
             by = "sample_id")
-```
 
 
-```{r plot class}
+## ----plot class---------------------------------------------------------------
 plot_class_CPM <- cpm_class %>%
   mutate(antibiotic_class = forcats::fct_reorder(antibiotic_class,
                                                  class_CPM,
@@ -166,20 +149,18 @@ plot_class_CPM <- cpm_class %>%
                                                  colour = "black",
                                                  alpha = 1)))
 plot_class_CPM
-```
 
-```{r save plot 1}
+
+## ----save plot 1--------------------------------------------------------------
 ggsave(file.path(plot_dir, "ARG_classes_by_diet_color.png"), plot_class_CPM, width = 18.9, height = 7, dpi = 600,
        bg = "white")
 
 # CPM per antibiotic class and sample (a multi-class gene counts in each of its classes)
 dir.create(here("0.-Diet_group", "Results", "Tables"), recursive = TRUE, showWarnings = FALSE)
 write_tsv(cpm_class, here("0.-Diet_group", "Results", "Tables", "arg_class_cpm_by_sample.tsv"))
-```
 
-# Gene level anaysis
 
-```{r top 15 genes}
+## ----top 15 genes-------------------------------------------------------------
 cpm_gene <- cpm %>%
   pivot_longer(cols = -gene,
                names_to = "sample_id",
@@ -349,18 +330,14 @@ plot_top15_genes <- plot_gene_abundance +
 
 
 plot_top15_genes
-```
 
-```{r save plot 2}
+
+## ----save plot 2--------------------------------------------------------------
 ggsave(file.path(plot_dir, "ARG_genes_by_diet_color.png"), plot_top15_genes, width = 7.5, height = 5, dpi = 600,
        bg = "white")
-```
 
-# Maaslin analysis
 
-Gene level analysis
-
-```{r gene metadata}
+## ----gene metadata------------------------------------------------------------
 # Metadata
 metadata_maaslin <- metadata %>%
   mutate(diet_group = factor(diet_group,
@@ -383,9 +360,9 @@ common_samples <- intersect(
 gene_maaslin <- gene_maaslin[common_samples,,drop = FALSE]
 
 metadata_maaslin <- metadata_maaslin[common_samples,,drop = FALSE]
-```
 
-```{r  gene prevalence filter}
+
+## ----gene prevalence filter---------------------------------------------------
 prevalence <- colMeans(gene_maaslin > 0)
 
 gene_maaslin_filtered <- gene_maaslin[
@@ -393,9 +370,9 @@ gene_maaslin_filtered <- gene_maaslin[
   prevalence >= 0.10,
   drop = FALSE
 ]
-```
 
-```{r Maaslin2 gene-level}
+
+## ----Maaslin2 gene-level------------------------------------------------------
 fit_gene <- Maaslin2(
   input_data = gene_maaslin_filtered,
   input_metadata = metadata_maaslin,
@@ -412,9 +389,9 @@ fit_gene <- Maaslin2(
   standardize = FALSE,
 
   min_prevalence = 0)
-```
 
-```{r Maaslin2 gene-level adjusted}
+
+## ----Maaslin2 gene-level adjusted---------------------------------------------
 fit_gene <- Maaslin2(
   input_data = gene_maaslin_filtered,
   input_metadata = metadata_maaslin,
@@ -437,12 +414,9 @@ fit_gene <- Maaslin2(
   plot_scatter = FALSE,
   plot_heatmap = FALSE
 )
-```
 
 
-Class level analysis
-
-```{r class metadata}
+## ----class metadata-----------------------------------------------------------
 class_maaslin <- cpm_class %>%
   select(
     sample_id,
@@ -472,10 +446,9 @@ metadata_class <- metadata_maaslin[
   ,
   drop = FALSE
 ]
-```
 
 
-```{r class prevalence filter}
+## ----class prevalence filter--------------------------------------------------
 class_prevalence <- tibble(
   antibiotic_class = colnames(class_maaslin),
   prevalence = colMeans(class_maaslin > 0)
@@ -492,9 +465,9 @@ class_maaslin_filtered <- class_maaslin[
   keep_classes,
   drop = FALSE
 ]
-```
 
-```{r Maaslin2 class-level adjusted}
+
+## ----Maaslin2 class-level adjusted--------------------------------------------
 fit_class <- Maaslin2(
   input_data = class_maaslin_filtered,
   input_metadata = metadata_class,
@@ -520,18 +493,9 @@ fit_class <- Maaslin2(
   plot_scatter = FALSE,
   plot_heatmap = FALSE
 )
-```
 
-# Summaries read by the manuscript
 
-The class ranking uses the median CPM across all participants, the order of the class plot above. A gene
-conferring resistance to several classes counts in each of them.
-
-MaAsLin 2 applies Benjamini-Hochberg across every feature and every fixed effect, covariates included (61 gene
-families × 6 coefficients). That is the q reported. As a sensitivity analysis the correction is repeated within the
-diet-group coefficients only (61 families × 2 contrasts); both are exported.
-
-```{r summaries}
+## ----summaries----------------------------------------------------------------
 class_ranking <- cpm_class %>%
   group_by(antibiotic_class) %>%
   summarise(median_CPM = median(class_CPM), mean_CPM = mean(class_CPM),
@@ -554,5 +518,3 @@ write_tsv(class_ranking, here("0.-Diet_group", "Results", "Tables", "arg_class_r
 write_tsv(top15_gene_summary %>% left_join(top15_table %>% rename(overall_mean_CPM = mean_CPM), by = "gene"),
           here("0.-Diet_group", "Results", "Tables", "arg_top15_families.tsv"))
 write_tsv(maaslin_diet_only, here("0.-Diet_group", "Results", "Tables", "maaslin_gene_diet_only_bh.tsv"))
-```
-
